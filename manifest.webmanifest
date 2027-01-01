@@ -2,7 +2,7 @@
   "id": "./", "start_url": "./", "scope": "./",
   "name": "KITEFALL", "short_name": "KITEFALL", "lang": "ja",
   "display": "fullscreen", "orientation": "landscape",
-  "background_color": "#121a25", "theme_color": "#121a25",
+  "background_color": "#0a0820", "theme_color": "#0a0820",
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
