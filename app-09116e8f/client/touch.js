@@ -35,7 +35,7 @@ export class Touch {
 
   // 押せる・効いているを見た目に出す
   update(m, me) {
-    const up = me.state === 'alive', cls = (e, k, on) => { if (e['_' + k] !== on) { e['_' + k] = on; e.classList.toggle(k, on); } }, can = { fire: up, ads: up, jump: up, crouch: up, reload: up, melee: up, ping: up, heal: up }; for (const k in can) cls(this.b[k], 'off', !can[k]); cls(this.b.ads, 'act', !!this.input.adsOn); cls(this.b.crouch, 'act', !!this.input.crouchOn);
+    const up = me.state === 'alive', cls = (e, k, on) => { if (e['_' + k] !== on) { e['_' + k] = on; e.classList.toggle(k, on); } }, can = { fire: up, ads: up, jump: up, crouch: up, reload: up, melee: up, ping: up, heal: up }; for (const k in can) cls(this.b[k], 'off', !can[k]); cls(this.b.ads, 'lit', !!this.input.adsOn); cls(this.b.crouch, 'lit', !!this.input.crouchOn);
     const g = m.gun(me), w = m.wdef(me); cls(this.b.reload, 'want', !!g && g.mag <= w.mag * 0.3 && me.ammo[w.ammo] > 0); const key = up ? m.bestMed(me) : null, icon = key ?? 'kit', n = key ? me.meds[key] : Object.keys(MEDS).reduce((s, k) => s + me.meds[k], 0); cls(this.b.heal, 'want', !!key); if (icon !== this.healIcon) { this.healIcon = icon; this.b.heal.firstElementChild.outerHTML = ICONS[icon]; } if (n !== this.healN) { this.healN = n; this.b.heal.lastElementChild.textContent = n; }
   }
 }
