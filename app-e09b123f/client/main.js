@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createMap } from '../core/map-data.js'; import { Nav } from '../core/nav.js';
 import { Stage } from './stage.js'; import { Input } from './input.js'; import { loadSettings, saveSettings, loadBest, saveBest } from './settings.js'; import { Hud, drawMap } from './hud.js'; import { Screens } from './screens.js'; import { Game } from './game.js';
 import { pixelRatioFor, AdaptiveResolution } from '../kit/adaptive-resolution.js'; import { Assets } from './assets.js'; import { GameAudio } from './audio.js'; import { Quiz } from '../study/quiz.js'; import { Touch } from './touch.js';
-import { unitName } from '../study/questions.js';
+import { unitName } from '../study/questions.js'; import { view, measure } from './view.js';
 const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), canvas = $('#view');
 const COARSE = matchMedia('(pointer: coarse)').matches, FINE = matchMedia('(any-pointer: fine)').matches, CROS = /CrOS/.test(navigator.userAgent), KEYBOARD = CROS ? 'pad' : 'mouse', TALL = matchMedia('(orientation: portrait)'); // 指がおもな機器か、クロームブックか
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -13,13 +13,13 @@ class App {
     this.settings = loadSettings(); if (q.has('quality')) this.settings.quality = q.get('quality'); this.settings.save = () => saveSettings(this.settings); this.seen = COARSE ? 'touch' : KEYBOARD; this.state = 'load'; this.paused = false; this.game = null; this.lost = 0;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1; this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 900); this.stage = new Stage(r); this.adaptive = new AdaptiveResolution({ min: 0.5, onChange: (s) => (this.stage.scale = s) });
     this.study = q.get('study') !== '0'; const grade = Number(q.get('grade') ?? (q.has('unit') ? 5 : 0)), SOUND = { open: ['tick', 1], right: ['evolve', 2.2], wrong: ['dry', 1.6] };
-    this.input = new Input(canvas, this.settings); this.hud = new Hud($('#ui')); this.quiz = new Quiz($('#ui'), { url: grade >= 1 && grade <= 6 ? { grade, units: (q.get('unit') ?? '').split(',').map(Number).filter((u) => unitName(grade, u)) } : {}, sound: (n) => this.audio?.play(SOUND[n][0], { gain: SOUND[n][1] * (this.state === 'match' ? 1 : 0.35) }) }); this.screens = new Screens($('#ui'), this); $('#ui').append(this.quiz.el); this.touch = new Touch(this.hud, this.input, (k) => (k === 'pause' ? this.pause() : this.ask())); this.#device(); this.fps = []; addEventListener('resize', () => this.fit()); this.audio = new GameAudio(this.settings); const wake = () => this.audio.start(); for (const t of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(t, wake); document.addEventListener('visibilitychange', () => { if (this.audio.ctx) document.hidden ? this.audio.ctx.suspend() : this.audio.ctx.resume(); if (document.hidden) this.#away(); });
+    this.input = new Input(canvas, this.settings); this.hud = new Hud($('#ui')); this.quiz = new Quiz($('#ui'), { url: grade >= 1 && grade <= 6 ? { grade, units: (q.get('unit') ?? '').split(',').map(Number).filter((u) => unitName(grade, u)) } : {}, sound: (n) => this.audio?.play(SOUND[n][0], { gain: SOUND[n][1] * (this.state === 'match' ? 1 : 0.35) }) }); this.screens = new Screens($('#ui'), this); $('#ui').append(this.quiz.el); this.touch = new Touch(this.hud, this.input, (k) => (k === 'pause' ? this.pause() : this.ask())); this.#device(); this.fps = []; addEventListener('resize', () => this.fit()); for (const t of ['pointerup', 'touchend', 'click']) addEventListener(t, () => this.#wide(), true); this.audio = new GameAudio(this.settings); const wake = () => this.audio.start(); for (const t of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(t, wake); document.addEventListener('visibilitychange', () => { if (this.audio.ctx) document.hidden ? this.audio.ctx.suspend() : this.audio.ctx.resume(); if (document.hidden) this.#away(); });
     this.input.onLock = (on) => { if (!on && !this.grabbing && this.state === 'match' && !this.game?.done && !this.game?.auto) this.pause(); if (on && this.paused) this.resume(true); };
     this.input.onKey = (code, down) => { if (!down) return false; if (code === 'Escape' && this.screens.over && this.screens.over !== 'pause') { this.screens.open(''); return true; } if (code === 'KeyP' && this.state === 'match' && !this.paused) { this.input.unlock(); this.pause(); return true; } if (code === 'KeyB' && this.state === 'match' && !this.paused) { this.ask(); return true; } return this.state !== 'match'; };
     // 自動のとき: 画面のボタンを指で押したらスマホの操作、マウスで押したらキーボードの操作にする。試合中は、キーが押されたときだけ戻す
     addEventListener('pointerdown', (e) => (this.ptr = e.pointerType), true); addEventListener('click', () => setTimeout(() => { if (this.state === 'match' || this.settings.dev !== 'auto') return; if (this.ptr === 'touch') this.see('touch'); else if (this.ptr === 'mouse' && FINE && this.seen === 'touch') this.see(KEYBOARD); }));
     this.input.onKeyboard = () => { if (this.settings.dev === 'auto') { this.see(KEYBOARD); this.hud.say('画面をクリックすると、視点も動かせます'); } }; this.input.onWheelKind = (k) => { if (CROS && this.settings.dev === 'auto' && this.seen !== 'touch') this.see(k); }; // クロームブックにマウスをつないだとき
-    TALL.addEventListener('change', () => { if (TALL.matches && this.input.dev === 'touch') this.#away(); }); document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; if (!on && this.full && this.input.dev === 'touch') this.#away(); this.full = on; });
+    TALL.addEventListener('change', () => { this.fit(); setTimeout(() => this.fit(), 400); }); /* iPhone は、向きが変わった直後だと前の大きさを答えることがある */ document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; if (!on && this.full && this.input.dev === 'touch') this.#away(); this.full = on; this.#tips(); });
     this.input.onCtrl = () => { if (this.state !== 'match' || this.paused || this.time0 > performance.now()) return; this.time0 = performance.now() + 5000; this.hud.say('しゃがむのは C。Ctrl は全画面のときだけ使えます'); };
     addEventListener('beforeunload', (e) => { if (this.state === 'match' && this.game && !this.game.auto && !this.game.range && !this.game.done) e.preventDefault(); }); canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.screens.failed('描画が止まりました。ページを開き直してください。'); }); this.applySettings();
   }
@@ -37,7 +37,7 @@ class App {
     this.assets.update(0); this.stage.render(this.scene, c); this.stage.handsOn = on; g.arms.end(); g.root.removeFromParent(); g.fx.group.removeFromParent(); g.fx.slash.group.removeFromParent(); this.hud.show(false); const u = this.stage.quad.material.uniforms; for (const k of ['uHurt', 'uLow', 'uFade', 'uShieldFlash', 'uZone', 'uAds']) u[k].value = 0;
   }
   retry() { location.reload(); }
-  fit() { const r = this.renderer, w = innerWidth, h = innerHeight, k = this.quality; r.setPixelRatio(pixelRatioFor(w, h, k === 'low' ? 1.1e6 : k === 'medium' ? (COARSE ? 1.5e6 : 2.1e6) : 3.8e6)); r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.stage.resize(w, h); this.adaptive.pause(800); }
+  fit() { if (measure(this.input.dev === 'touch')) this.input.clear(); const r = this.renderer, { w, h } = view, k = this.quality; r.setPixelRatio(pixelRatioFor(w, h, k === 'low' ? 1.1e6 : k === 'medium' ? (COARSE ? 1.5e6 : 2.1e6) : 3.8e6)); r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.stage.resize(w, h); this.adaptive.pause(800); }
   get quality() { const v = this.settings.quality; return v === 'auto' ? (this.tier ??= COARSE || CROS ? (navigator.hardwareConcurrency <= 4 && !/iPhone|iPad|Mac/.test(navigator.userAgent) || navigator.deviceMemory <= 4 ? 'low' : 'medium') : navigator.hardwareConcurrency <= 4 || navigator.deviceMemory < 4 ? 'medium' : 'high') : v; }
   applySettings() { const s = this.settings; if (this.touch) this.#device(); if (!s.fullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {}); this.stage.bloom = this.quality !== 'low'; this.stage.scale = this.quality === 'low' ? 0.75 : 1; this.adaptive.max = this.quality === 'low' ? 0.75 : 1; this.adaptive.scale = Math.min(this.adaptive.scale, this.adaptive.max); this.audio?.volume(s.volume, s.music); this.assets?.setQuality?.(this.quality); if (this.game) { this.game.kick.strength = s.shake; this.game.fx.slash.flashScale = s.flashes; } this.fit(); }
   makeActors(g) { return this.assets.makeActors(g); } makeLoot(g) { return this.assets.makeLoot(g); } makeGear(g) { return this.assets.makeGear(g); } gunShape(id) { return this.assets.gunShape(id); } lightAt(x, y, z) { return this.assets.lightAt(x, y, z); }
@@ -45,8 +45,14 @@ class App {
   // ---------------------------------------------------------------- 操作の種類
   get dev() { const d = q.get('dev') ?? this.settings.dev; return /^(touch|pad|mouse)$/.test(d) ? d : this.seen; }
   see(d) { if (this.seen !== d) { this.seen = d; this.#device(); } }
-  #device() { const d = this.dev, c = document.documentElement, was = this.input.dev; this.input.setDev(d); c.classList.toggle('touch', d === 'touch'); c.classList.toggle('pad', d === 'pad'); c.style.setProperty('--bs', this.settings.btn); this.hud.device(d); if (d !== was) { if (this.state === 'title') this.screens.title(loadBest()); if (this.state === 'select') this.screens.select(); } }
-  // 電話が来た、ほかのアプリに切りかえた、縦に持ちかえた、全画面を抜けた
+  #device() { const d = this.dev, c = document.documentElement, was = this.input.dev; this.input.setDev(d); c.classList.toggle('touch', d === 'touch'); c.classList.toggle('pad', d === 'pad'); c.style.setProperty('--bs', this.settings.btn); this.hud.device(d); this.#tips(); if (d !== was) { this.fit(); if (this.state === 'title') this.screens.title(loadBest()); if (this.state === 'select') this.screens.select(); } }
+  // スマホ・タブレットは、さわったときに全画面の横向きにする（ブラウザは、さわる前の全画面を許さない）。全画面を抜けても、次にさわるともどる
+  async #wide() {
+    if (this.going || this.input.dev !== 'touch' || navigator.userActivation?.isActive === false || (document.fullscreenElement && !view.turned)) return; this.going = true;
+    try { if (this.settings.fullscreen) await this.input.fullscreen(); } catch { /* iPhone では使えない。ページのほうを回して見せる（view.js） */ } try { await screen.orientation.lock('landscape'); } catch { /* 向きを固定できない */ } this.going = false;
+  }
+  #tips() { const c = document.documentElement.classList, t = this.input.dev === 'touch', can = document.fullscreenEnabled; c.toggle('canfull', t && !!can && this.settings.fullscreen && !document.fullscreenElement); c.toggle('nofull', t && !can && matchMedia('(display-mode: browser)').matches); }
+  // 電話が来た、ほかのアプリに切りかえた、全画面を抜けた
   #away() { if (this.state === 'match' && !this.paused && !this.game?.done && !this.game?.auto) this.pause(); }
 
   // ---------------------------------------------------------------- 画面の行き来
@@ -72,7 +78,7 @@ class App {
   }
   // マウスをつかみ、設定が「する」なら全画面にする。全画面にする途中でマウスが外れても、一時停止にしない
   async #grab() {
-    if (this.input.dev === 'touch') { try { if (this.settings.fullscreen) await this.input.fullscreen(); await screen.orientation.lock('landscape'); } catch { /* iPhone では、全画面も向きの固定も使えない */ } return; }
+    if (this.input.dev === 'touch') return this.#wide();
     this.grabbing = true; const mouse = this.input.lock();
     try { if (this.settings.fullscreen) await this.input.fullscreen(); } catch { /* 使えないブラウザでは、ふつうの画面のまま */ }
     await mouse; if (!this.input.locked && this.state === 'match' && !this.paused) await this.input.lock(); this.grabbing = false;

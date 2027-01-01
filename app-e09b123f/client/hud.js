@@ -1,5 +1,5 @@
 // 試合中の画面表示。値が変わったときだけ書き換える（毎コマ全部は書かない）
-import * as THREE from 'three';
+import { view } from './view.js'; import * as THREE from 'three';
 import { ICONS } from './icons.js'; import { SHIELDS, MEDS, RULES, RING } from '../core/items.js'; import { WEAPONS, AMMO } from '../core/weapons.js'; import { HEROES } from '../core/heroes.js'; import { BOOST } from '../core/study.js'; import { SQUAD_COLORS } from '../core/match.js'; import { AREAS, HALF } from '../core/map-data.js'; import { clamp, wrap } from '../core/math.js';
 const el = (cls, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 const set = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } }, html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } }, css = (e, k, v) => { const p = (e._s ??= {}); if (p[k] !== v) { p[k] = v; e.style.setProperty(k, v); } }, cls = (e, k, on) => { const p = (e._c ??= {}); if (p[k] !== !!on) { p[k] = !!on; e.classList.toggle(k, !!on); } };
@@ -52,7 +52,7 @@ export class Hud {
 
   // ---- 毎コマ
   update(dt, g) {
-    const { m, me } = this, cam = g.camera, now = m.time, W = innerWidth, H = innerHeight, see = g.viewed ?? me, w = m.wdef(me), gun = m.gun(me), alive = me.state === 'alive';
+    const { m, me } = this, cam = g.camera, now = m.time, W = view.w, H = view.h, see = g.viewed ?? me, w = m.wdef(me), gun = m.gun(me), alive = me.state === 'alive';
     cls(this.root, 'over', m.over);
     // 照準: 今の散らばりがそのまま開き具合になる
     const show = me.state === 'alive' && !g.third && me.ads < 0.55 && !(me.act && /revive|finish/.test(me.act.type)); cls(this.cross, 'on', show); cls(this.cross, 'foe', g.aim.out.on); if (show && w) { const sp = Math.hypot(me.body.vx, me.body.vz), deg = (w.hip * (me.body.crouching || me.body.sliding ? 0.75 : 1) + w.move * Math.min(1, sp / 6) + (me.body.grounded ? 0 : w.move * 1.1 + 0.4) + (gun?.bloom ?? 0)) * (1 - me.ads) + 0.2, px = (Math.tan(deg * Math.PI / 180) / Math.tan(cam.fov * Math.PI / 360)) * H * 0.5; this.gap = (this.gap ?? px) + (px - (this.gap ?? px)) * (1 - Math.exp(-22 * dt)); css(this.cross, '--gap', `${this.gap.toFixed(1)}px`); cls(this.cross, 'round', w.pellets > 1); }
